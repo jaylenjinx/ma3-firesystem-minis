@@ -48,6 +48,10 @@ end
 -- tilts on top of FireSystem's 7 (Back -20, Down 0, 15, 30, 45, 60, Flat 90), in degrees: numbered
 -- after them in the Position pool, so the presets before keep their numbers (Lyn 2026-11-22)
 local EXTRA_TILTS = {-90, -60, -45, -30, -10, 10, 20, 75}
+-- the extra position FX (EXTRA_FX) sit at fixed numbers in the All pool, 21.801-803 for the first
+-- (- / normal / +): the per-group strobe presets come before them and each tool plans with its own
+-- groups, so a number after those moved with the group count and hit FS Bumps' strobes
+local EXTRA_FX_NO = 800
 local FAM_ORDER = {dim = 1, pos = 2, pfx = 3, col = 4, zoom = 5, gobo = 6, strobe = 7, rot = 8, beam = 9}
 
 -- plan: every preset the FireSystem code would make (all families, so a preset's number doesn't
@@ -103,6 +107,35 @@ local function plan(E, coloursOnly)
       local l = {}
       for i, x in ipairs(tmpl.lines) do l[i] = (tostring(x):gsub(" At 15$", " At " .. v)) end
       recs[#recs + 1] = {fam = "pos", pool = 2, label = "Tilt " .. v, lines = l}
+    end
+  end
+  -- the extra position FX (EXTRA_FX, src/lib/common.lua) at their fixed numbers (EXTRA_FX_NO).
+  -- Figure 8: the Circle's 12 points with the tilt going round twice (a sideways 8, half as tall)
+  local tiltAttr = E.q(E.CFG.ATTR.tilt)
+  for k8, tag in ipairs({" -", "", " +"}) do
+    local circ
+    for _, r in ipairs(recs) do if r.pool == ALL_POOL and r.label == "Circle" .. tag then circ = r end end
+    if circ then
+      local pans, tilts, R, T0 = {}, {}, 0, 0
+      for _, x in ipairs(circ.lines) do
+        local v = tonumber(tostring(x):match(" At [%a ]-(%-?[%d%.]+)$"))
+        if v and tostring(x):find(tiltAttr, 1, true) then tilts[#tilts + 1] = v
+        elseif v then pans[#pans + 1] = v R = math.max(R, math.abs(v)) end
+      end
+      for _, v in ipairs(tilts) do T0 = T0 + v / #tilts end
+      local l, k = {}, 0
+      for i, line in ipairs(circ.lines) do
+        local x = tostring(line)
+        if x:find(tiltAttr, 1, true) and x:match("%-?[%d%.]+$") then
+          k = k + 1
+          local a = (k - 1) * math.pi / (#tilts / 2)
+          local v = math.floor((T0 + R / 2 * math.sin(2 * a)) * 10 + 0.5) / 10
+          if v == 0 then v = 0 end  -- no "-0"
+          x = x:gsub("%-?[%d%.]+$", (string.format("%.1f", v):gsub("%.0$", "")))
+        end
+        l[i] = x
+      end
+      recs[#recs + 1] = {fam = "pfx", fixed = EXTRA_FX_NO + k8, pool = ALL_POOL, label = EXTRA_FX[1] .. tag, lines = l}
     end
   end
   -- Focus 0-100 % in steps of 10 (Focus pool 6, next to the zoom steps)
@@ -199,8 +232,11 @@ local function plan(E, coloursOnly)
   end)
   local count = {}
   for _, r in ipairs(recs) do
-    count[r.pool] = (count[r.pool] or 0) + 1
-    r.no = count[r.pool]
+    if r.fixed then r.no = r.fixed
+    else
+      count[r.pool] = (count[r.pool] or 0) + 1
+      r.no = count[r.pool]
+    end
   end
   return recs
 end

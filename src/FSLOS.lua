@@ -186,6 +186,7 @@ local function buildLOS(E, groups, o)
   if not mine(E, "Layout", L) then clash[#clash + 1] = "Layout " .. L end
   for k = seq0, seq0 + NB * pb.seq - 1 do if not mine(E, "Sequence", k) then clash[#clash + 1] = "Sequence " .. k end end
   for k = M0, M0 + NB * pb.macro - 1 do if not mine(E, "Macro", k) then clash[#clash + 1] = "Macro " .. k end end
+  ap0 = apClear(ap0, nAp)  -- (out of FS Icons' disc slots)
   for k = ap0, ap0 + nAp - 1 do if not mine(E, "Appearance", k) then clash[#clash + 1] = "Appearance " .. k end end
   for k = mx0, mx0 + NB * pb.mtx - 1 do if not mine(E, "MAtricks", k) then clash[#clash + 1] = "MAtricks " .. k end end
   for k = pre0, pre0 + NB - 1 do if not minePreset(E, k) then clash[#clash + 1] = "Preset 21." .. k end end

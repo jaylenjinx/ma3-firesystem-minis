@@ -97,6 +97,16 @@ def size(k):
     return done(im)
 
 
+def figure8():
+    """Figure 8 FX: the sideways 8 the beam draws (pan once round, tilt twice)"""
+    im, d, s = canvas()
+    c = s / 2
+    pts = [(c + s * 0.34 * math.sin(t), c + s * 0.2 * math.sin(2 * t))
+           for t in (k * 2 * math.pi / 240 for k in range(241))]
+    d.line(pts, fill=W, width=int(s * 0.055), joint="curve")
+    return done(im)
+
+
 def dots(lit, arrow=None, n=None):
     """LOS bumps: a row of fixtures, the lit ones filled; arrow > or < under them"""
     im, d, s = canvas()
@@ -317,6 +327,7 @@ def icons(P):
           ("tint_dark", "purple", tint("dark"))]
     for n in (2, 3, 4, 5):
         L.append(("steps%d" % n, "purple", nsteps(n)))
+    L.append(("figure8", "teal", figure8()))
     # top glyphs (value buttons): FireSystem's caption icons, and a few new ones
     for name, src in (("wings", "wings"), ("block", "block"), ("group", "group"), ("phase", "phase"),
                       ("delay", "delay"), ("fade", "fade"), ("speed", "speed"), ("part", "part"),

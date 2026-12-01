@@ -81,6 +81,7 @@ local function buildPicker(E, groups, L, seq0, M0, ap0, mx0)
   if not mine(E, "Layout", L) then clash[#clash + 1] = "Layout " .. L end
   for k = seq0, seq0 + #groups * (nC + 1) do if not mine(E, "Sequence", k) then clash[#clash + 1] = "Sequence " .. k end end
   for k = M0, M0 + nC + 3 * (#groups + 1) - 1 do if not mine(E, "Macro", k) then clash[#clash + 1] = "Macro " .. k end end
+  ap0 = apClear(ap0, 4 * nC + 2)  -- (out of FS Icons' disc slots)
   for k = ap0, ap0 + 4 * nC + 1 do if not mine(E, "Appearance", k) then clash[#clash + 1] = "Appearance " .. k end end
   for k = mx0, mx0 + #groups - 1 do if not mine(E, "MAtricks", k) then clash[#clash + 1] = "MAtricks " .. k end end
   if #clash > 0 then

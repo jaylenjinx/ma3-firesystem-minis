@@ -145,7 +145,7 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--line);
       <li><b>Shared presets.</b> The pickers play FS Presets' presets. If one is missing, the picker makes it, with the same number FS Presets would give it.</li>
       <li><b>Buttons are recipe sequences.</b> A picker button is a sequence whose cue holds a recipe line (Group At Preset, with the row's MAtricks). Change a preset or a group and the button plays the new values. Prefer Cue Appearance shows what's picked.</li>
       <li><b>An ALL row.</b> Every layout has a row on top that sets every group row at once.</li>
-      <li><b>Goto lists.</b> Pickers with many options are one button with the Goto action: a tap opens the list to pick from, and the button shows the pick.</li>
+      <li><b>Goto lists.</b> Pickers with many options are one button with the Goto action: a tap opens the list to pick from, and the button shows the pick. The Wings, Groups, Blocks and Phase buttons are Goto lists too, with an <i>Enter</i> entry that asks for any number.</li>
       <li><b>Safe rebuilds.</b> Each tool only replaces objects carrying its own name prefix (<code>FS CP ...</code>, <code>FS BS ...</code>). Anything else in its slots stops the build and gets listed.</li>
     </ul>
 
@@ -154,7 +154,7 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--line);
       <p class="file">FSPresets.xml</p>
       <p>Builds the presets for the groups you pick, numbered from 1 in each pool. Tick the families you want; the numbers stay the same whichever you tick.</p>
       <ul class="points">
-        <li><b>All pool:</b> phasers: Dimmer FX forms, Position FX, Fly In / Out, Zoom Sine, dimmer-chase strobes.</li>
+        <li><b>All pool:</b> phasers: Dimmer FX forms, Position FX, Fly In / Out, Zoom Sine, dimmer-chase strobes. The Figure 8 FX sits at 21.801-803, so its numbers don't move with the number of groups.</li>
         <li><b>Dimmer 1:</b> 0-100 % and relative -100 to +100 % in 10 % steps.</li>
         <li><b>Position 2:</b> pans, fans and tilts.</li>
         <li><b>Gobo 3:</b> each fixture type's wheel slots, then gobo spin.</li>
@@ -182,8 +182,8 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--line);
       <figure><img src="img/FSPositionPicker.png" alt="Position picker layout: pan and tilt rows on top, position FX rows below with sizes and MAtricks" loading="lazy"><figcaption>Pans and tilts on top, position FX below.</figcaption></figure>
       <ul class="points">
         <li>12 pans and 15 tilts (-90 to Flat) per group, with a position fade per row.</li>
-        <li>8 position FX with Small / Mid / Big and an FX Off button. They follow a speed master (Speed 2 by default), times each row's Speed button (x1 to x4, 1/4, 1/2).</li>
-        <li>MAtricks per row: Wings, Sym, Groups, Blocks, Phase, Fade, Delay.</li>
+        <li>9 position FX (FireSystem&#39;s 8, then a Figure 8) with Small / Mid / Big and an FX Off button. They follow a speed master (Speed 2 by default), times each row's Speed button (x1 to x4, 1/4, 1/2).</li>
+        <li>MAtricks per row: Wings, Sym, Groups, Blocks, Phase, Fade, Delay. Wings, Groups, Blocks and Phase are Goto lists: pick a value, or <i>Enter</i> to type any number.</li>
       </ul>
     </section>
 
@@ -265,10 +265,11 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--line);
       <h2>FS Icons</h2>
       <p class="file">FSIcons.xml</p>
       <ul class="points">
-        <li>Run it after the other tools. Buttons get round icon discs, dark when off and lit when on, without text: FireSystem&#39;s own, plus new ones for the rest (the extra tilts, sizes, LOS bumps, the colour swatches and tints, step counts, Steps, Master, Colour, Focus, Frost).</li>
+        <li>Run it after the other tools. Buttons get round icon discs, dark when off and lit when on, without text: FireSystem&#39;s own, plus new ones for the rest (the extra tilts, Figure 8, sizes, LOS bumps, the colour swatches and tints, step counts, Steps, Master, Colour, Focus, Frost).</li>
         <li>Value buttons whose text changes (Wings, Fade, Delay, Speed, Phase, STEP 1&ndash;5, LOS timing ...) keep their colours and text, with an icon above it.</li>
         <li>Tick <i>Keep each button&#39;s colour and text</i> to keep every button&#39;s colours and text, with the square icon on top.</li>
         <li>Group buttons keep their text and go black when off, like the rest. Appearance slots holding something that isn&#39;t FireSystem&#39;s are left alone.</li>
+        <li>Colour FX&#39;s STEP pickers keep their text; every colour in their Goto list becomes a round disc in that colour, so the button shows the picked colour as a disc.</li>
         <li>Every image is inside FSIcons.lua: nothing else to copy. Run it again after rebuilding a tool; to go back to plain buttons, rebuild that tool.</li>
       </ul>
     </section>
@@ -280,6 +281,8 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--line);
         <li><b>Reimport from console:</b> imports every FS tool&#39;s XML in <code>gma3_library/datapools/plugins</code> into the Plugins pool again. A tool already there is replaced in its own slot; a new one goes in the first free slot.</li>
         <li><b>Reimport from USB:</b> the same from a stick. It looks in <code>grandMA3/gma3_library/datapools/plugins</code>, <code>gma3_library/datapools/plugins</code>, <code>FireSystemMinis/</code> and the stick&#39;s top folder, or in the folder you type in <i>USB folder</i>.</li>
         <li><b>Re-run all:</b> builds every tool already built in this show again with its last settings and no dialogs, FS Presets first and FS Icons last. Each tool takes the argument <code>rebuild</code>, so <code>Plugin "FS LOS" "rebuild"</code> works in a macro too.</li>
+        <li><b>Delete + rebuild all:</b> deletes what the tools made (not FS Presets&#39; presets), keeps their settings and builds every built tool again. A number in <i>Renumber from</i> moves each tool to its own block, <i>Gap</i> apart: Dimmer FX, Colour FX, Colour Picker, Position Picker, Bumps, Gobo Beam and LOS at 1000, 2000 ... 7000 for 1000 / 1000 (layout, sequences, macros, MAtricks, All pool presets; appearances half a gap in, at 1500 ... 7500). <code>Plugin "FS LOS" "rebuild 7000 7500"</code> moves one tool by hand. A tool&#39;s appearances never go in the disc slots FireSystem and FS Icons use (2001-2900, 4001-4240, 8501+).</li>
+        <li><b>Show a report when done:</b> on, a message at the end says what it did; off, it only goes to the command line feedback.</li>
         <li><b>Delete all</b> (asks first): deletes everything the tools made: their layouts, sequences, macros, MAtricks, presets and appearances, FS Icons&#39; images, FS Masters&#39; faders and the tools&#39; settings. Two boxes, off by default, also delete what the main FireSystem plugin shares: FS Presets&#39; presets and FireSystem&#39;s icon discs and images.</li>
         <li>FS Utility doesn&#39;t reimport itself: import a new copy of it by hand.</li>
       </ul>

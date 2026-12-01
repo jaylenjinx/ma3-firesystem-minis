@@ -151,6 +151,7 @@ local function buildGB(E, groups, o)
   local clash = {}
   if not mine(E, "Layout", L) then clash[#clash + 1] = "Layout " .. L end
   for k = seq0, seq0 + nSeq - 1 do if not mine(E, "Sequence", k) then clash[#clash + 1] = "Sequence " .. k end end
+  ap0 = apClear(ap0, AP_N)  -- (out of FS Icons' disc slots)
   for k = ap0, ap0 + AP_N - 1 do if not mine(E, "Appearance", k) then clash[#clash + 1] = "Appearance " .. k end end
   for k = mx0, mx0 + nG - 1 do if not mine(E, "MAtricks", k) then clash[#clash + 1] = "MAtricks " .. k end end
   if #clash > 0 then
