@@ -35,6 +35,9 @@ local MODULES = {"Config", "Core", "Art", "Looks", "State", "Fire", "Bumps", "La
                  "Setup", "Views", "Home", "Timecode", "TCEditor", "Commands"}
 
 local G = _ENV
+-- position FX FireSystem doesn't have (Lyn 2026-12-01): FS Presets makes them from its Circle,
+-- FS Position Picker gives them buttons after Circle, FS Icons gives them their own disc
+local EXTRA_FX = {"Figure 8"}
 local MAX_GROUPS = 20   -- groups a tool takes (8 by default: Groups 1-8 that exist)
 local env
 
@@ -9903,19 +9906,45 @@ end
 -- A tool's entry point (`return rerunnable(main)`). Run with the argument "rebuild" (FS Utility's
 -- Re-run all: Plugin "FS LOS" "rebuild") it builds again with no popups: every dialog is answered
 -- with its first button (Build / Apply) and the values it offers, which are the last run's.
-local function autoAnswer(t)
-  local r = {result = t and t.commands and t.commands[1] and t.commands[1].value or 1, inputs = {}, states = {}}
-  for _, i in ipairs(t and t.inputs or {}) do r.inputs[i.name] = i.value end
-  for _, st in ipairs(t and t.states or {}) do r.states[st.name] = st.state end
-  return r
+-- "rebuild <n>" (FS Utility's Delete + rebuild all) also moves it: the layout and every "First ..."
+-- number (sequence, macro, appearance, MAtricks, its All pool presets) start at n.
+-- FS Icons' appearance slots (FireSystem's icon / text / swatch discs, its number discs, the
+-- later number discs and FS Icons' own): FS Icons fills them, so a tool's appearances stay out
+local ICON_APS = {{2001, 2900}, {4001, 4240}, {8501, 9999}}
+-- the first appearance from no on with n free of them (no itself when there is no room after)
+local function apClear(no, n)
+  local start, moved = no, true
+  while moved do
+    moved = false
+    for _, r in ipairs(ICON_APS) do
+      if start <= r[2] and start + n - 1 >= r[1] then start, moved = r[2] + 1, true end
+    end
+  end
+  return start + n - 1 <= 9999 and start or no
+end
+-- answers a tool's dialogs as they come (its last settings); base = every number from there,
+-- ap = the appearances from there (else base)
+local function autoAnswer(base, ap)
+  return function(t)
+    local r = {result = t and t.commands and t.commands[1] and t.commands[1].value or 1, inputs = {}, states = {}}
+    for _, i in ipairs(t and t.inputs or {}) do
+      r.inputs[i.name] = i.value
+      if base and (i.name == "Layout" or tostring(i.name):find("^First ")) then r.inputs[i.name] = tostring(base) end
+      if ap and i.name == "First appearance" then r.inputs[i.name] = tostring(ap) end
+    end
+    for _, st in ipairs(t and t.states or {}) do r.states[st.name] = st.state end
+    return r
+  end
 end
 local function rerunnable(main)
   return function(displayHandle, argument)
-    if tostring(argument or ""):lower() ~= "rebuild" then return main(displayHandle, argument) end
-    Printf(TITLE .. ": rebuilding with the last run's settings")
+    local word, base, ap = tostring(argument or ""):lower():match("^%s*(%a+)%s*(%d*)%s*(%d*)%s*$")
+    if word ~= "rebuild" then return main(displayHandle, argument) end
+    base, ap = tonumber(base), tonumber(ap)
+    Printf(TITLE .. ": rebuilding with the last run's settings" .. (base and (", from " .. base) or ""))
     local had = rawget(G, "MessageBox")
     local function put(v) if not pcall(rawset, G, "MessageBox", v) then G.MessageBox = v end end
-    put(autoAnswer)
+    put(autoAnswer(base, ap))
     local ok, err = pcall(main, displayHandle, argument)
     put(had)
     if not ok then error(err, 0) end
@@ -9972,6 +10001,10 @@ end
 -- tilts on top of FireSystem's 7 (Back -20, Down 0, 15, 30, 45, 60, Flat 90), in degrees: numbered
 -- after them in the Position pool, so the presets before keep their numbers (Lyn 2026-11-22)
 local EXTRA_TILTS = {-90, -60, -45, -30, -10, 10, 20, 75}
+-- the extra position FX (EXTRA_FX) sit at fixed numbers in the All pool, 21.801-803 for the first
+-- (- / normal / +): the per-group strobe presets come before them and each tool plans with its own
+-- groups, so a number after those moved with the group count and hit FS Bumps' strobes
+local EXTRA_FX_NO = 800
 local FAM_ORDER = {dim = 1, pos = 2, pfx = 3, col = 4, zoom = 5, gobo = 6, strobe = 7, rot = 8, beam = 9}
 
 -- plan: every preset the FireSystem code would make (all families, so a preset's number doesn't
@@ -10027,6 +10060,35 @@ local function plan(E, coloursOnly)
       local l = {}
       for i, x in ipairs(tmpl.lines) do l[i] = (tostring(x):gsub(" At 15$", " At " .. v)) end
       recs[#recs + 1] = {fam = "pos", pool = 2, label = "Tilt " .. v, lines = l}
+    end
+  end
+  -- the extra position FX (EXTRA_FX, src/lib/common.lua) at their fixed numbers (EXTRA_FX_NO).
+  -- Figure 8: the Circle's 12 points with the tilt going round twice (a sideways 8, half as tall)
+  local tiltAttr = E.q(E.CFG.ATTR.tilt)
+  for k8, tag in ipairs({" -", "", " +"}) do
+    local circ
+    for _, r in ipairs(recs) do if r.pool == ALL_POOL and r.label == "Circle" .. tag then circ = r end end
+    if circ then
+      local pans, tilts, R, T0 = {}, {}, 0, 0
+      for _, x in ipairs(circ.lines) do
+        local v = tonumber(tostring(x):match(" At [%a ]-(%-?[%d%.]+)$"))
+        if v and tostring(x):find(tiltAttr, 1, true) then tilts[#tilts + 1] = v
+        elseif v then pans[#pans + 1] = v R = math.max(R, math.abs(v)) end
+      end
+      for _, v in ipairs(tilts) do T0 = T0 + v / #tilts end
+      local l, k = {}, 0
+      for i, line in ipairs(circ.lines) do
+        local x = tostring(line)
+        if x:find(tiltAttr, 1, true) and x:match("%-?[%d%.]+$") then
+          k = k + 1
+          local a = (k - 1) * math.pi / (#tilts / 2)
+          local v = math.floor((T0 + R / 2 * math.sin(2 * a)) * 10 + 0.5) / 10
+          if v == 0 then v = 0 end  -- no "-0"
+          x = x:gsub("%-?[%d%.]+$", (string.format("%.1f", v):gsub("%.0$", "")))
+        end
+        l[i] = x
+      end
+      recs[#recs + 1] = {fam = "pfx", fixed = EXTRA_FX_NO + k8, pool = ALL_POOL, label = EXTRA_FX[1] .. tag, lines = l}
     end
   end
   -- Focus 0-100 % in steps of 10 (Focus pool 6, next to the zoom steps)
@@ -10123,8 +10185,11 @@ local function plan(E, coloursOnly)
   end)
   local count = {}
   for _, r in ipairs(recs) do
-    count[r.pool] = (count[r.pool] or 0) + 1
-    r.no = count[r.pool]
+    if r.fixed then r.no = r.fixed
+    else
+      count[r.pool] = (count[r.pool] or 0) + 1
+      r.no = count[r.pool]
+    end
   end
   return recs
 end

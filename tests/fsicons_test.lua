@@ -162,6 +162,7 @@ test("own discs: extra tilts, sizes, LOS bumps, swatches, tints, step counts, Ma
   local want = {
     {"Sequence", "FS PP Front Tilt -90", "FS ic m_tilt_m90_i"},
     {"Sequence", "FS PP Front Tilt 75", "FS ic m_tilt_75_i"},
+    {"Sequence", "FS PP Front Figure 8 FX", "FS ic m_figure8_i"},
     {"Sequence", "FS LO LOS1 All >", "FS ic m_los_right_i"},
     {"Sequence", "FS LO LOS1 Chase", "FS ic m_los_chase_i"},
     {"Sequence", "FS BS Front Steps", "FS ic m_steps_i"},
@@ -386,4 +387,53 @@ test("group buttons keep their look with Keep colour, or when the group has its 
   run(s2)
   t.eq(s2.ap["Group 2"], 77, "Group 2's own appearance was replaced")
   t.ok(blackish(s2, "Group 1"), "Group 1 not black")
+end)
+
+test("FS Icons leaves the other tools' appearances alone, even in FireSystem's disc slots", function()
+  -- Delete + rebuild all from 1000, 1000 apart put FS Colour FX's appearances at 2000+, where
+  -- FireSystem's icon discs go: FS Icons took "FS CF ..." for its own and the colour cues got
+  -- power / bulb discs (Lyn 2026-12-01)
+  local stub = built("FSDimmerFX")
+  for k = 2001, 2900 do stub.objects["Appearance " .. k] = "FS CF Red " .. k end
+  for k = 4001, 4240 do stub.objects["Appearance " .. k] = "FS PP Pan " .. k end
+  run(stub, false)
+  for k = 2001, 2900 do t.eq(stub.objects["Appearance " .. k], "FS CF Red " .. k) end
+  for k = 4001, 4240 do t.eq(stub.objects["Appearance " .. k], "FS PP Pan " .. k) end
+end)
+
+test("FS Icons only takes a disc slot that is empty or holds one of its own discs (FS r / n / ic ...)", function()
+  local stub = built("FSDimmerFX")
+  -- someone's own "FS ..." look (not a tool tag) and a FireSystem disc in the slots sine1 uses
+  stub.objects["Appearance 2046"] = "FS my look"
+  stub.objects["Appearance 2047"] = "FS disc dim on"
+  -- an old copy of FS Icons' own disc: still FS Icons', so it gets redone
+  stub.objects["Appearance 4001"] = "FS n 0 orange idle"
+  run(stub, false)
+  t.eq(stub.objects["Appearance 2046"], "FS my look")
+  t.eq(stub.objects["Appearance 2047"], "FS disc dim on")
+  t.ok(tostring(stub.objects["Appearance 4001"]):find("^FS n "), tostring(stub.objects["Appearance 4001"]))
+end)
+
+test("Colour FX's STEP pickers: every colour cue gets a round disc in its own colour (Lyn 2026-12-01)", function()
+  local stub = built("FSColourFX")
+  local s = assert(seqNamed(stub, "FS CF Front Step 1"))
+  run(stub, false)
+  local seen, n = {}, 0
+  for k = 1, 99 do
+    local cue = s .. " Cue " .. k
+    if not stub.objects[cue] then break end
+    n = n + 1
+    local name = tostring(apName(stub, cue))
+    t.ok(name:find("^FS IC disc "), cue .. " " .. stub.objects[cue] .. ": " .. name)
+    seen[stub.objects[cue]] = name
+  end
+  t.eq(n, 45, "15 colours x Normal / Pastel / Dark")
+  t.ok(seen.Red ~= seen["Red Pastel"] and seen.Red ~= seen["Red Dark"] and seen.Red ~= seen.Blue, "one disc per colour and tint")
+  -- the button keeps its text (STEP 1), on top of the picked colour's disc
+  t.ok(tostring(element(stub, s).CustomTextText or ""):find("STEP 1") ~= nil or element(stub, s).CustomTextText == nil)
+  -- keep colour and text: the cues keep their square colours
+  local stub2 = built("FSColourFX")
+  local s2 = seqNamed(stub2, "FS CF Front Step 1")
+  run(stub2, true)
+  t.ok(not tostring(apName(stub2, s2 .. " Cue 1")):find("^FS IC disc "), "keep look got a disc")
 end)

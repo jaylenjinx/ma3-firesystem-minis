@@ -140,3 +140,6 @@ fs_sw_magenta_i.png
 fs_sw_magenta_o.png
 fs_sw_pink_i.png
 fs_sw_pink_o.png
+fs_m_figure8.png
+fs_m_figure8_i.png
+fs_m_figure8_o.png

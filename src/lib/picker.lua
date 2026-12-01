@@ -154,6 +154,9 @@ local MX = {
   -- Rate), so the FX run at that multiple of their speed master. Needs o.rate in mxButtons
   {"Speed",  {"x1", "x2", "x4", "1/4", "1/2"}},
 }
+-- these are Goto lists (a tap opens the list of values) with a last cue, "Enter <name>", that asks
+-- for any number (Lyn 2026-12-01): the MAtricks property it sets, from the typed number
+local MX_ENTER = {Wings = "XWings", Groups = "XGroup", Blocks = "XBlock", Phase = "PhaseToX"}
 local SPEED_SCALE = {x1 = "One", x2 = "Mul2", x4 = "Mul4", ["1/4"] = "Div4", ["1/2"] = "Div2"}
 local function mxText(f, v)
   local n = MX[f][1]
@@ -213,15 +216,19 @@ local function mxButtons(E, o)
   -- (no quotes: it is kept inside a SetGlobalVariable)
   local function symCmd(row, on) return string.format("Set MAtricks %d Property PhaserTransform %s", o.mx0 + row - 1, on and "Mirror" or "None") end
   for row = 1, n do SetVar(GlobalVars(), symVar(row), symCmd(row, false)) end
+  local idxOf = {}  -- "row:j" -> layout element (the ALL row's Enter cue sets every row's text)
   for row = 1, n + 1 do
     local all = row > n
     for j, f in ipairs(list) do
       local sq, name = seqNo(row, j), MX[f][1]
       local steps = {}
-      for k, v in ipairs((o.vals and o.vals[name]) or MX[f][2]) do steps[k] = {mxText(f, v), k == 1 and o.AP.idle or o.AP.lit} end
-      cycleSeq(E, sq, o.P .. (all and "ALL" or o.names[row]) .. " " .. name, steps)
       local vals = (o.vals and o.vals[name]) or MX[f][2]
-      local idx = place(E, L, "Sequence " .. sq, o.col + j - 1, o.row(all and 0 or row), mxText(f, vals[1]))
+      for k, v in ipairs(vals) do steps[k] = {mxText(f, v), k == 1 and o.AP.idle or o.AP.lit} end
+      local enter = MX_ENTER[name]
+      if enter then steps[#steps + 1] = {"Enter " .. name, o.AP.lit} end
+      cycleSeq(E, sq, o.P .. (all and "ALL" or o.names[row]) .. " " .. name, steps)
+      local idx = place(E, L, "Sequence " .. sq, o.col + j - 1, o.row(all and 0 or row), mxText(f, vals[1]), enter and "Goto" or nil)
+      idxOf[row .. ":" .. j] = idx
       for k, v in ipairs((o.vals and o.vals[name]) or MX[f][2]) do
         local cmd = {}
         if all then
@@ -248,6 +255,24 @@ local function mxButtons(E, o)
         end
         if idx then cmd[#cmd + 1] = string.format('Set Layout %d.%d Property "CustomTextText" %s', L, idx, E.q(mxText(f, v))) end
         cueCmd(E, sq, k, table.concat(cmd, "; "))
+      end
+      if enter then
+        -- Enter: MA's number popup into a variable, then the row's (ALL: every row's) MAtricks and text.
+        -- One property per command with the $variable last (as FS LOS's typed times)
+        local var = string.format("%sL%d_in%d", VARP, L, sq)
+        local cmd = {string.format("SetGlobalVariable %s (%s)", E.q(var), E.q(name))}
+        local rows = {row}
+        if all then rows = {} for r = 1, n do rows[r] = r end end
+        for _, r in ipairs(rows) do
+          local m = o.mx0 + r - 1
+          if name == "Phase" then cmd[#cmd + 1] = string.format('Set MAtricks %d Property "PhaseFromX" "0"', m) end
+          cmd[#cmd + 1] = string.format('Set MAtricks %d Property "%s" $%s', m, enter, var)
+          if name == "Wings" then cmd[#cmd + 1] = "$" .. symVar(r) end
+          local ri = idxOf[r .. ":" .. j]
+          if all and ri then cmd[#cmd + 1] = string.format('Set Layout %d.%d Property "CustomTextText" $%s', L, ri, var) end
+        end
+        if idx then cmd[#cmd + 1] = string.format('Set Layout %d.%d Property "CustomTextText" $%s', L, idx, var) end
+        cueCmd(E, sq, #steps, table.concat(cmd, "; "))
       end
     end
   end

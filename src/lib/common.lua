@@ -6,6 +6,9 @@ local MODULES = {"Config", "Core", "Art", "Looks", "State", "Fire", "Bumps", "La
                  "Setup", "Views", "Home", "Timecode", "TCEditor", "Commands"}
 
 local G = _ENV
+-- position FX FireSystem doesn't have (Lyn 2026-12-01): FS Presets makes them from its Circle,
+-- FS Position Picker gives them buttons after Circle, FS Icons gives them their own disc
+local EXTRA_FX = {"Figure 8"}
 local MAX_GROUPS = 20   -- groups a tool takes (8 by default: Groups 1-8 that exist)
 local env
 
@@ -58,19 +61,45 @@ end
 -- A tool's entry point (`return rerunnable(main)`). Run with the argument "rebuild" (FS Utility's
 -- Re-run all: Plugin "FS LOS" "rebuild") it builds again with no popups: every dialog is answered
 -- with its first button (Build / Apply) and the values it offers, which are the last run's.
-local function autoAnswer(t)
-  local r = {result = t and t.commands and t.commands[1] and t.commands[1].value or 1, inputs = {}, states = {}}
-  for _, i in ipairs(t and t.inputs or {}) do r.inputs[i.name] = i.value end
-  for _, st in ipairs(t and t.states or {}) do r.states[st.name] = st.state end
-  return r
+-- "rebuild <n>" (FS Utility's Delete + rebuild all) also moves it: the layout and every "First ..."
+-- number (sequence, macro, appearance, MAtricks, its All pool presets) start at n.
+-- FS Icons' appearance slots (FireSystem's icon / text / swatch discs, its number discs, the
+-- later number discs and FS Icons' own): FS Icons fills them, so a tool's appearances stay out
+local ICON_APS = {{2001, 2900}, {4001, 4240}, {8501, 9999}}
+-- the first appearance from no on with n free of them (no itself when there is no room after)
+local function apClear(no, n)
+  local start, moved = no, true
+  while moved do
+    moved = false
+    for _, r in ipairs(ICON_APS) do
+      if start <= r[2] and start + n - 1 >= r[1] then start, moved = r[2] + 1, true end
+    end
+  end
+  return start + n - 1 <= 9999 and start or no
+end
+-- answers a tool's dialogs as they come (its last settings); base = every number from there,
+-- ap = the appearances from there (else base)
+local function autoAnswer(base, ap)
+  return function(t)
+    local r = {result = t and t.commands and t.commands[1] and t.commands[1].value or 1, inputs = {}, states = {}}
+    for _, i in ipairs(t and t.inputs or {}) do
+      r.inputs[i.name] = i.value
+      if base and (i.name == "Layout" or tostring(i.name):find("^First ")) then r.inputs[i.name] = tostring(base) end
+      if ap and i.name == "First appearance" then r.inputs[i.name] = tostring(ap) end
+    end
+    for _, st in ipairs(t and t.states or {}) do r.states[st.name] = st.state end
+    return r
+  end
 end
 local function rerunnable(main)
   return function(displayHandle, argument)
-    if tostring(argument or ""):lower() ~= "rebuild" then return main(displayHandle, argument) end
-    Printf(TITLE .. ": rebuilding with the last run's settings")
+    local word, base, ap = tostring(argument or ""):lower():match("^%s*(%a+)%s*(%d*)%s*(%d*)%s*$")
+    if word ~= "rebuild" then return main(displayHandle, argument) end
+    base, ap = tonumber(base), tonumber(ap)
+    Printf(TITLE .. ": rebuilding with the last run's settings" .. (base and (", from " .. base) or ""))
     local had = rawget(G, "MessageBox")
     local function put(v) if not pcall(rawset, G, "MessageBox", v) then G.MessageBox = v end end
-    put(autoAnswer)
+    put(autoAnswer(base, ap))
     local ok, err = pcall(main, displayHandle, argument)
     put(had)
     if not ok then error(err, 0) end

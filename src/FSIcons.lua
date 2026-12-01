@@ -102,6 +102,7 @@ local function iconMaps(E)
   local fx, mv = {}, (E.TC and E.TC.MOVE_ICON) or {}
   for i, f in ipairs(E.PAN_FX or {}) do if f[2] and mv.pan and mv.pan[i] then fx[f[2]] = mv.pan[i] end end
   for i, f in ipairs(E.TILT_FX or {}) do if f[2] and mv.tilt and mv.tilt[i] then fx[f[2]] = mv.tilt[i] end end
+  for _, name in ipairs(EXTRA_FX or {}) do fx[name] = "m:" .. name:lower():gsub(" ", "") end
   local function only(t) for k, v in pairs(t) do if not known(E, v) then t[k] = nil end end return t end
   return {static = only(m), fx = only(fx)}
 end
@@ -130,12 +131,18 @@ local function iconOf(E, maps, kind, text, name)
   return best, best and t[best]
 end
 
--- someone else's appearance in that slot (then it's left alone)
+-- someone else's appearance in that slot (then it's left alone): anything but the discs FS Icons
+-- makes itself ("FS r ...", "FS n ...", "FS ic ..."). Another tool's ("FS CF Red ...": a tool
+-- numbered into these slots keeps its colours), FireSystem's other discs and anyone's own look stay.
+local OWN_DISCS = {r = true, n = true, ic = true}
 local function foreign(E, no)
   local h = E.obj("Appearance " .. no)
   if not h then return false end
   local name = tostring(E.objName(h) or "")
-  return name ~= "" and name:sub(1, #E.CFG.PREFIX + 1) ~= E.CFG.PREFIX .. " "
+  if name == "" then return false end
+  local p = E.CFG.PREFIX .. " "
+  if name:sub(1, #p) ~= p then return true end
+  return not OWN_DISCS[name:sub(#p + 1):match("^(%S+) ") or ""]
 end
 
 -- one of this tool's images: its number (imported once), or nil
@@ -214,6 +221,29 @@ local function colourAp(E, made, icon, rgb, black)
     while E.obj("Appearance " .. no) and no < 9999 do no = no + 1 end
   end
   E.imageAp(no, want, rgb, img)
+  made[key] = no
+  return no
+end
+
+-- a round disc in this colour (FireSystem's white disc image, tinted; transparent back): Colour FX's
+-- STEP picker cues, so MA's Goto list and the button show the picked colour as a disc. Made once per
+-- colour in FS Icons' own appearances (9501+), or nil
+local function discColourAp(E, made, rgb)
+  if not rgb then return nil end
+  local key = string.format("disc %d.%d.%d", rgb[1], rgb[2], rgb[3])
+  if made[key] ~= nil then return made[key] or nil end
+  local img = E.CFG.ROUND_DISC_IMAGE
+  if not E.importImage(img, "fs_disc.png") then made[key] = false return nil end
+  local want = TAG .. " " .. key
+  local no
+  local l = ObjectList('Appearance "' .. E.fs(want) .. '"')
+  if l and l[1] then pcall(function() no = tonumber(l[1].no) end) end
+  if not no then
+    no = KEEP_AP_FROM
+    while E.obj("Appearance " .. no) and no < 9999 do no = no + 1 end
+    if no >= 9999 then made[key] = false return nil end
+  end
+  E.makeImageAp(no, want, img, rgb)
   made[key] = no
   return no
 end
@@ -323,6 +353,8 @@ local function iconButton(E, maps, made, keep, e, iconed)
   local own = keep or top          -- the button's own colours, with the icon on them
   local addr = kind .. " " .. no
   local done = false
+  -- Colour FX's STEP pickers (one cue per colour and tint): their cues get discs in their colours
+  local stepPick = not keep and kind == "Sequence" and name:match("^" .. E.CFG.PREFIX .. " CF .- Step %d$") ~= nil
   if kind == "Sequence" then
     -- discs: both or neither (a button half dark disc, half old look is no use)
     local idle, lit
@@ -336,7 +368,8 @@ local function iconButton(E, maps, made, keep, e, iconed)
       local cue = string.format("%s Cue %d", addr, k)
       if not E.obj(cue) then break end
       -- (a picker's "Off" step: the dark disc)
-      local on = own and colourAp(E, made, icon, colourOf(E, cue), not keep) or (E.objName(E.obj(cue)) == "Off" and idle or lit)
+      local on = (stepPick and discColourAp(E, made, colourOf(E, cue)))
+        or own and colourAp(E, made, icon, colourOf(E, cue), not keep) or (E.objName(E.obj(cue)) == "Off" and idle or lit)
       if on then
         E.C("Assign Appearance %d At %s", on, cue)
         E.Cany({ string.format("Assign Appearance %d At %s Part 0", on, cue) })

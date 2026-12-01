@@ -160,3 +160,91 @@ test("FS Utility: Reimport from USB takes a typed folder, and says when nothing 
   t.ok((s2.messages[#s2.messages] or ""):find("No FS plugin files"), s2.messages[#s2.messages])
   os.execute('rm -rf "' .. lib .. '"')
 end)
+
+test("a tool run with \"rebuild 7000\" puts its layout and every First ... number at 7000", function()
+  local stub, main = ma.load("FSLOS")
+  main(nil, "rebuild 7000")
+  t.ok(#sent(stub, "^Store Layout 7000") > 0, "layout not at 7000")
+  t.ok(#sent(stub, "^Store Sequence 7000 ") > 0, "sequences don't start at 7000")
+  t.ok(#sent(stub, "^Store Sequence 1%d%d ") == 0, "a sequence left at 101+")
+  t.ok(#sent(stub, "^Store Macro 7000") > 0, "macros don't start at 7000")
+  t.ok(#sent(stub, "^Store MAtricks 7000") > 0, "MAtricks don't start at 7000")
+  t.ok(#sent(stub, "^Store Preset 21%.7000") > 0, "the LOS preset isn't at 21.7000")
+  t.eq(tostring(stub.vars.FSLO_layout), "7000", "saved layout")
+  t.eq(tostring(stub.vars.FSLO_seq), "7000", "saved first sequence")
+  -- a plain rebuild afterwards stays there
+  stub.cmds = {}
+  main(nil, "rebuild")
+  t.ok(#sent(stub, "Layout 7000") > 0 and #sent(stub, "Layout 1[ .]") == 0, "plain rebuild moved it")
+end)
+
+test("FS Utility: Delete + rebuild all clears the old objects, keeps the settings, and renumbers 1000 apart", function()
+  local stub, los = ma.load("FSLOS")
+  los(nil, "")
+  local util = ma.loadInto(stub, "FSUtility")
+  for _, k in ipairs({"FSP_groups", "FSDF_groups", "FSPP_groups", "FSIC_keep"}) do stub.vars[k] = "1" end
+  stub.objects["Sequence 1"] = "My chase"
+  stub.cmds = {}
+  pick(stub, "Delete + rebuild all", {["Renumber from"] = "1000", ["Gap"] = "1000"})
+  util(nil, "")
+  for p, v in pairs(stub.objects) do
+    t.ok(not (type(v) == "string" and v:find("^FS LO ")), "left " .. p .. " " .. tostring(v))
+  end
+  t.eq(stub.objects["Sequence 1"], "My chase")
+  t.ok(stub.vars.FSLO_groups, "LOS settings deleted: it wouldn't rebuild")
+  -- every tool with numbers has its own fixed thousand (whether or not the others were built)
+  -- (appearances half a gap in: 1000 / 2000 ... would be FireSystem's disc slots, which FS Icons uses)
+  t.eq(sent(stub, "^Plugin "), {'Plugin "FS Presets" "rebuild"', 'Plugin "FS Dimmer FX" "rebuild 1000 1500"',
+    'Plugin "FS Position Picker" "rebuild 4000 4500"', 'Plugin "FS LOS" "rebuild 7000 7500"', 'Plugin "FS Icons" "rebuild"'})
+  -- deletes come before the rebuilds
+  local lastDel, firstPlug = 0, math.huge
+  for i, c in ipairs(stub.cmds) do
+    if c:find("^Delete ") then lastDel = i end
+    if c:find("^Plugin ") then firstPlug = math.min(firstPlug, i) end
+  end
+  t.ok(lastDel < firstPlug, "deleted after rebuilding")
+end)
+
+test("FS Utility: Delete + rebuild all with no number keeps each tool's numbers", function()
+  local stub, util = ma.load("FSUtility")
+  stub.vars.FSLO_groups = "1"
+  pick(stub, "Delete + rebuild all", {["Renumber from"] = ""})
+  util(nil, "")
+  t.eq(sent(stub, "^Plugin "), {'Plugin "FS LOS" "rebuild"'})
+end)
+
+test("FS Utility: the main menu has a states box, and a box that returns 1 unseen does nothing", function()
+  -- onPC returns 1 straight away, without showing, from a MessageBox with only buttons (Lyn
+  -- 2026-12-01): a states box makes it show, and no button is 1 in case it is skipped anyway
+  local stub, main = ma.load("FSUtility")
+  stub.vars.FSLO_groups = "1"
+  local menu
+  stub.answer = function(t)
+    menu = menu or t
+    return {result = 1, inputs = {}, states = {}}
+  end
+  main(nil, "")
+  t.ok(menu.states and #menu.states > 0, "main menu has no states")
+  for _, c in ipairs(menu.commands) do t.ok(c.value ~= 1, c.name .. " is button 1") end
+  t.eq(#stub.cmds, 0, "a skipped menu ran something")
+end)
+
+test("FS Utility: the Report state off builds without the closing message", function()
+  local stub, main = ma.load("FSUtility")
+  stub.vars.FSLO_groups = "1"
+  pick(stub, "Re-run all", nil, {["Show a report when done"] = false})
+  main(nil, "")
+  t.eq(#sent(stub, "^Plugin "), 1)
+  t.eq(#stub.messages, 1, "report shown")
+end)
+
+test("a tool run with \"rebuild 2000 2500\" puts its appearances after FireSystem's disc slots", function()
+  local stub, main = ma.load("FSColourFX")
+  main(nil, "rebuild 2000 2500")
+  t.ok(#sent(stub, "^Store Layout 2000") > 0, "layout not at 2000")
+  for _, c in ipairs(stub.cmds) do
+    local n = tonumber(c:match("Appearance (%d+)") or "")
+    t.ok(not n or n < 2001 or n > 2900, "FireSystem disc slot used: " .. c)
+  end
+  t.eq(tostring(stub.vars.FSCF_ap), "2901", "saved first appearance")
+end)

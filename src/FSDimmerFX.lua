@@ -11,7 +11,8 @@
   sets the dimmer, so its cue switches the rest of the row off (one look per group). The FX are
   linked to a speed master (Speed 1 by default, as in FireSystem). Each group row has its own
   MAtricks pool object that all its recipe lines point at; the MAtricks buttons (Wings, Groups,
-  Blocks, Phase, Fade, Delay) are cycling sequences whose cues set it, and the ALL row's MAtricks
+  Blocks, Phase, Fade, Delay) are sequences whose cues set it (Wings, Groups, Blocks and Phase are
+  Goto lists with an Enter cue for any number; the rest cycle), and the ALL row's MAtricks
   buttons step every row to the same value. ALL buttons are macros that start the same button on
   every row. The show doesn't need the plugin afterwards.
 
@@ -116,6 +117,7 @@ local function buildPicker(E, groups, o)
   local nSeq = #groups * nB + (#groups + 1) * NMX
   for k = seq0, seq0 + nSeq - 1 do if not mine(E, "Sequence", k) then clash[#clash + 1] = "Sequence " .. k end end
   for k = M0, M0 + nB - 1 do if not mine(E, "Macro", k) then clash[#clash + 1] = "Macro " .. k end end
+  ap0 = apClear(ap0, AP_N)  -- (out of FS Icons' disc slots)
   for k = ap0, ap0 + AP_N - 1 do if not mine(E, "Appearance", k) then clash[#clash + 1] = "Appearance " .. k end end
   for k = mx0, mx0 + #groups - 1 do if not mine(E, "MAtricks", k) then clash[#clash + 1] = "MAtricks " .. k end end
   if #clash > 0 then

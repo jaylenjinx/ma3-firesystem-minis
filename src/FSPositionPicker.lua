@@ -70,6 +70,7 @@ local function positionPresets(E)
   end
   for _, f in ipairs(E.PAN_FX) do if f[2] then addFx(f[2]) end end
   for _, f in ipairs(E.TILT_FX) do if f[2] and not f[2]:find("^Fly") then addFx(f[2]) end end
+  for _, name in ipairs(EXTRA_FX) do addFx(name) end
   return pans, tilts, fx, made, foreign
 end
 
@@ -133,6 +134,7 @@ local function buildPicker(E, groups, L, seq0, M0, ap0, mx0, speed)
   local nSeq = #groups * nB + (#groups + 1) * NMX
   for k = seq0, seq0 + nSeq - 1 do if not mine(E, "Sequence", k) then clash[#clash + 1] = "Sequence " .. k end end
   for k = M0, M0 + nM - 1 do if not mine(E, "Macro", k) then clash[#clash + 1] = "Macro " .. k end end
+  ap0 = apClear(ap0, AP_N)  -- (out of FS Icons' disc slots)
   for k = ap0, ap0 + AP_N - 1 do if not mine(E, "Appearance", k) then clash[#clash + 1] = "Appearance " .. k end end
   for k = mx0, mx0 + #groups - 1 do if not mine(E, "MAtricks", k) then clash[#clash + 1] = "MAtricks " .. k end end
   if #clash > 0 then

@@ -56,3 +56,62 @@ test("FS Presets / Position Picker: more tilts, in angle order", function()
   end
   t.eq(order, want)
 end)
+
+test("FS Position Picker: a Figure 8 FX button after Circle", function()
+  local stub = build("FSPositionPicker")
+  local order = {}
+  for _, c in ipairs(stub.cmds) do
+    local n = c:match('^Label Sequence %d+ "FS PP Front (.-) FX"$')
+    if n then order[#order + 1] = n end
+  end
+  t.eq(order[#order], "Figure 8", table.concat(order, ", "))
+  t.eq(order[#order - 1], "Circle")
+end)
+
+-- the element a sequence was placed as, and whether its Action was set to Goto
+local function actionOf(stub, seq)
+  local placed
+  for _, c in ipairs(stub.cmds) do
+    if c:find("^Assign Sequence " .. seq .. " At Layout %d+$") then placed = true
+    elseif placed and c:find("^Assign ") then return nil
+    elseif placed then
+      local a = c:match('^Set Layout %d+%.%d+ Property "Action" "(%a+)"$')
+      if a then return a end
+    end
+  end
+end
+local function cueCount(stub, seq)
+  local n = 0
+  for _, c in ipairs(stub.cmds) do
+    local k = tonumber(c:match("^Store Sequence " .. seq .. " Cue (%d+) /Overwrite$"))
+    if k and k > n then n = k end
+  end
+  return n
+end
+
+for _, x in ipairs({{"FSPositionPicker", "FS PP"}, {"FSDimmerFX", "FS DF"}, {"FSColourFX", "FS CF"}}) do
+  test(x[1] .. ": Wings, Groups, Blocks and Phase are Goto lists with an Enter cue for any number", function()
+    local stub = build(x[1])
+    for _, m in ipairs({{"Wings", "XWings"}, {"Groups", "XGroup"}, {"Blocks", "XBlock"}, {"Phase", "PhaseToX"}}) do
+      for _, row in ipairs({"Front", "ALL"}) do
+        local s = seqNamed(stub, x[2] .. " " .. row .. " " .. m[1])
+        t.ok(s, "no " .. row .. " " .. m[1])
+        t.eq(actionOf(stub, s), "Goto", row .. " " .. m[1] .. " action")
+        local n = cueCount(stub, s)
+        local lab = false
+        for _, c in ipairs(stub.cmds) do
+          if c == string.format('Label Sequence %d Cue %d "Enter %s"', s, n, m[1]) then lab = true end
+        end
+        t.ok(lab, row .. " " .. m[1] .. ": last cue isn't Enter " .. m[1])
+        local c = cueCmdOf(stub, s, n)
+        local var = c and c:match("SetGlobalVariable '(FS%u+_[%w_]+)' %('" .. m[1] .. "'%)")
+        t.ok(var, row .. " " .. m[1] .. ": no number popup: " .. tostring(c))
+        t.ok(c:find("'" .. m[2] .. "' $" .. var, 1, true), row .. " " .. m[1] .. ": doesn't set " .. m[2] .. ": " .. c)
+        t.ok(c:find("'CustomTextText' $" .. var, 1, true), row .. " " .. m[1] .. ": button text")
+      end
+    end
+    -- the rest still cycle
+    local f = seqNamed(stub, x[2] .. " Front Speed")
+    t.eq(actionOf(stub, f), nil, "Speed is still a cycling button")
+  end)
+end
