@@ -34,7 +34,7 @@ local VARP = "FSDF_"   -- this tool's global variables
 
 local LEVELS = {"0%", "50%", "100%"}   -- FS Presets' Dimmer pool labels
 local AP_N = 6                         -- appearances: level off / on, FX off / on, MAtricks idle / lit
-local MXL = mxList("Wings", "Groups", "Blocks", "Phase", "Fade", "Delay", "Speed")
+local MXL = mxList("Wings", "Groups", "Blocks", "Phase", "Fade", "Delay", "Speed", "Axis")
 
 -- the buttons: FS Presets' plan gives the preset numbers (made here when missing)
 local function dimmerPresets(E)

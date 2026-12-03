@@ -38,7 +38,7 @@ local STEP_DEFAULT = {"White", "Red", "Blue", "Green", "Magenta"}
 -- preset rainbow): it ignores the STEP colours and the step count
 local FORMS = { {"Sine", "sine"}, {"Ramp Dn", "down"}, {"Ramp Up", "up"}, {"Square", "square"}, {"Heart", "rainbow"} }
 local RAINBOW = {"Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet", "Magenta"}
-local MXL = mxList("Wings", "Groups", "Blocks", "Phase", "Speed")
+local MXL = mxList("Wings", "Groups", "Blocks", "Phase", "Speed", "Axis")
 local NMX = #MXL
 local NF = #FORMS
 -- macros per row: Off, 2 / 3 Steps

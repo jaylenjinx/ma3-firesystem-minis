@@ -38,6 +38,14 @@ local MODULES = {"Config", "Core", "Art", "Looks", "State", "Fire", "Bumps", "La
                  "Setup", "Views", "Home", "Timecode", "TCEditor", "Commands"}
 
 local G = _ENV
+-- a rebuild's answers to this plugin's dialogs. Kept here, never in the global MessageBox: the
+-- plugins share MA's globals and Re-run all's rebuilds run side by side, so one tool could save
+-- another's auto-answer as the real MessageBox and put it back for good (Lyn 2026-12-02)
+local AUTO
+local function MessageBox(t)
+  if AUTO then return AUTO(t) end
+  return G.MessageBox(t)
+end
 -- position FX FireSystem doesn't have (Lyn 2026-12-01): FS Presets makes them from its Circle,
 -- FS Position Picker gives them buttons after Circle, FS Icons gives them their own disc
 local EXTRA_FX = {"Figure 8"}
@@ -9867,6 +9875,7 @@ end
 -- one table for this plugin's copy of the modules (state doesn't mix with FireSystem's own)
 local function build()
   local E = setmetatable({}, {__index = G})
+  E.MessageBox = MessageBox  -- (FireSystem's own dialogs: answered too in a rebuild)
   for _, name in ipairs(MODULES) do
     if type(MODS[name]) ~= "function" then error(TITLE .. ": module " .. name .. " is missing (rebuild with tools/make_tools.py)", 0) end
     MODS[name](E)
@@ -9945,11 +9954,10 @@ local function rerunnable(main)
     if word ~= "rebuild" then return main(displayHandle, argument) end
     base, ap = tonumber(base), tonumber(ap)
     Printf(TITLE .. ": rebuilding with the last run's settings" .. (base and (", from " .. base) or ""))
-    local had = rawget(G, "MessageBox")
-    local function put(v) if not pcall(rawset, G, "MessageBox", v) then G.MessageBox = v end end
-    put(autoAnswer(base, ap))
+    local had = AUTO
+    AUTO = autoAnswer(base, ap)
     local ok, err = pcall(main, displayHandle, argument)
-    put(had)
+    AUTO = had
     if not ok then error(err, 0) end
   end
 end
@@ -10413,20 +10421,31 @@ local MX = {
   -- the row's FX speed multiplier: MA's Speed Scale on the cues of its FX buttons (as FireSystem's
   -- Rate), so the FX run at that multiple of their speed master. Needs o.rate in mxButtons
   {"Speed",  {"x1", "x2", "x4", "1/4", "1/2"}},
+  -- pixel FX (Lyn 2026-12-02): which axis of the selection grid the row's MAtricks buttons act on.
+  -- Every MAtricks cue sets both axes, then runs the row's "clear the other axis" command, kept in
+  -- a global variable per setting; Axis swaps those commands and replays each button's current cue
+  {"Axis",   {"X", "Y"}},
 }
+-- the settings Axis switches (their properties come in an X and a Y version)
+local MX_AXIS = {Wings = true, Groups = true, Blocks = true, Phase = true, Fade = true, Delay = true}
 -- these are Goto lists (a tap opens the list of values) with a last cue, "Enter <name>", that asks
 -- for any number (Lyn 2026-12-01): the MAtricks property it sets, from the typed number
 local MX_ENTER = {Wings = "XWings", Groups = "XGroup", Blocks = "XBlock", Phase = "PhaseToX"}
 local SPEED_SCALE = {x1 = "One", x2 = "Mul2", x4 = "Mul4", ["1/4"] = "Div4", ["1/2"] = "Div2"}
 local function mxText(f, v)
   local n = MX[f][1]
-  if v == "Off" or v == "On" or n == "Speed" then return n .. " " .. v end
+  if v == "Off" or v == "On" or n == "Speed" or n == "Axis" then return n .. " " .. v end
   return n .. " " .. v .. ((n == "Fade" or n == "Delay") and "s" or "")
 end
--- the MAtricks properties for setting f at value v (X axis)
-local function mxProps(f, v)
+-- the MAtricks properties for setting f at value v (X axis; ax = "Y": the Y axis, "XY": both)
+local function mxProps(f, v, ax)
   local n, on = MX[f][1], v ~= "Off"
-  if n == "Speed" then return {} end   -- (not a MAtricks setting)
+  if n == "Speed" or n == "Axis" then return {} end   -- (not MAtricks settings)
+  if ax and ax ~= "X" and MX_AXIS[n] then
+    local l = ax == "XY" and mxProps(f, v) or {}
+    for _, p in ipairs(mxProps(f, v)) do l[#l + 1] = {(p[1]:gsub("X", "Y")), p[2]} end
+    return l
+  end
   local function val(x) return on and tostring(x) or "None" end
   if n == "Wings" then return {{"XWings", val(v)}} end
   if n == "Sym" then return {{"PhaserTransform", on and "Mirror" or "None"}} end
@@ -10436,17 +10455,24 @@ local function mxProps(f, v)
   if n == "Fade" then return {{"FadeFromX", val(v)}, {"FadeToX", val(v)}} end  -- every fixture the same fade
   return {{"DelayFromX", val(0)}, {"DelayToX", val(v)}}                          -- delay spreads across the group
 end
-local function mxSetCmd(E, mtx, f, v)
+local function mxSetCmd(E, mtx, f, v, ax)
   local parts = {}
-  for _, p in ipairs(mxProps(f, v)) do parts[#parts + 1] = E.q(p[1]) .. " " .. E.q(p[2]) end
+  for _, p in ipairs(mxProps(f, v, ax)) do parts[#parts + 1] = E.q(p[1]) .. " " .. E.q(p[2]) end
   return string.format("Set MAtricks %d Property %s", mtx, table.concat(parts, " "))
 end
--- a MAtricks pool object with nothing set
+-- a MAtricks pool object with nothing set (on either axis)
 local function makeMatricks(E, no, label)
   E.C("ClearAll")
   E.Cany({ string.format("Store MAtricks %d /Overwrite", no), string.format("Store MAtricks %d", no) })
   E.C("Label MAtricks %d %s", no, E.q(label))
-  for f = 1, #MX do if #mxProps(f, "Off") > 0 then E.C("%s", mxSetCmd(E, no, f, "Off")) end end
+  for f = 1, #MX do if #mxProps(f, "Off", "XY") > 0 then E.C("%s", mxSetCmd(E, no, f, "Off", "XY")) end end
+end
+-- the command that takes setting f off the axis that isn't ax (no quotes: it is kept inside a
+-- SetGlobalVariable): Axis X -> "Set MAtricks 5 Property YWings None"
+local function mxClearCmd(mtx, f, ax)
+  local parts = {}
+  for _, p in ipairs(mxProps(f, "Off", ax == "X" and "Y" or "X")) do parts[#parts + 1] = p[1] .. " None" end
+  return string.format("Set MAtricks %d Property %s", mtx, table.concat(parts, " "))
 end
 
 
@@ -10470,8 +10496,27 @@ local function mxButtons(E, o)
   local L, n, list = o.L, o.n, o.list
   local N = #list
   local function seqNo(row, j) return o.seq0 + (row - 1) * N + (j - 1) end  -- row n + 1 = ALL
-  local WINGS
-  for j, f in ipairs(list) do if MX[f][1] == "Wings" then WINGS = j end end
+  local WINGS, AXIS
+  for j, f in ipairs(list) do
+    if MX[f][1] == "Wings" then WINGS = j end
+    if MX[f][1] == "Axis" then AXIS = j end
+  end
+  -- with an Axis button: per row and setting, the "clear the other axis" command and the button's
+  -- current cue (the one Axis replays), in global variables
+  local function clrVar(row, name) return string.format("%sL%d_g%d_xclr_%s", VARP, L, row, name) end
+  local function cueVar(row, name) return string.format("%sL%d_g%d_cue_%s", VARP, L, row, name) end
+  local function axed(name) return AXIS ~= nil and MX_AXIS[name] == true end
+  if AXIS then
+    for row = 1, n do
+      for _, f in ipairs(list) do
+        local name = MX[f][1]
+        if axed(name) then
+          SetVar(GlobalVars(), clrVar(row, name), mxClearCmd(o.mx0 + row - 1, f, "X"))
+          SetVar(GlobalVars(), cueVar(row, name), "1")
+        end
+      end
+    end
+  end
   local function symVar(row) return string.format("%sL%d_g%d_sym", VARP, L, row) end
   -- (no quotes: it is kept inside a SetGlobalVariable)
   local function symCmd(row, on) return string.format("Set MAtricks %d Property PhaserTransform %s", o.mx0 + row - 1, on and "Mirror" or "None") end
@@ -10485,6 +10530,9 @@ local function mxButtons(E, o)
       local vals = (o.vals and o.vals[name]) or MX[f][2]
       for k, v in ipairs(vals) do steps[k] = {mxText(f, v), k == 1 and o.AP.idle or o.AP.lit} end
       local enter = MX_ENTER[name]
+      -- (with Axis: "Last typed" sets the typed number again without asking, for Axis to replay)
+      local typedK = enter and axed(name) and #steps + 1 or nil
+      if typedK then steps[typedK] = {"Last typed", o.AP.lit} end
       if enter then steps[#steps + 1] = {"Enter " .. name, o.AP.lit} end
       cycleSeq(E, sq, o.P .. (all and "ALL" or o.names[row]) .. " " .. name, steps)
       local idx = place(E, L, "Sequence " .. sq, o.col + j - 1, o.row(all and 0 or row), mxText(f, vals[1]), enter and "Goto" or nil)
@@ -10504,11 +10552,25 @@ local function mxButtons(E, o)
             cmd[#cmd + 1] = string.format('Set Sequence %d Cue %s Part 0 Property "SpeedScale" "%s"', s[1],
               s[2] > 1 and ("1 Thru " .. s[2]) or "1", SPEED_SCALE[v] or "One")
           end
+        elseif name == "Axis" then
+          -- the row's clear commands for this axis, then every axis setting's button replays its cue
+          for _, f2 in ipairs(list) do
+            if axed(MX[f2][1]) then cmd[#cmd + 1] = setVarCmd(E, clrVar(row, MX[f2][1]), mxClearCmd(o.mx0 + row - 1, f2, v)) end
+          end
+          for j2, f2 in ipairs(list) do
+            if axed(MX[f2][1]) then cmd[#cmd + 1] = string.format("Goto Sequence %d Cue $%s", seqNo(row, j2), cueVar(row, MX[f2][1])) end
+          end
         elseif name == "Sym" then
           -- the row's mirror command is kept in a variable: Wings sends it again after each change,
           -- since Mirror acts on the wings that are set; Sym On also takes Wings to 2
           cmd[1] = setVarCmd(E, symVar(row), symCmd(row, v == "On"))
           cmd[2] = (v == "On" and WINGS) and string.format("Goto Sequence %d Cue 2", seqNo(row, WINGS)) or symCmd(row, v == "On")
+        elseif axed(name) then
+          -- both axes, then the other one off again; this is the cue Axis replays
+          cmd[1] = mxSetCmd(E, o.mx0 + row - 1, f, v, "XY")
+          cmd[2] = "$" .. clrVar(row, name)
+          cmd[3] = setVarCmd(E, cueVar(row, name), tostring(k))
+          if name == "Wings" then cmd[4] = "$" .. symVar(row) end
         else
           cmd[1] = mxSetCmd(E, o.mx0 + row - 1, f, v)
           if name == "Wings" then cmd[2] = "$" .. symVar(row) end
@@ -10520,19 +10582,43 @@ local function mxButtons(E, o)
         -- Enter: MA's number popup into a variable, then the row's (ALL: every row's) MAtricks and text.
         -- One property per command with the $variable last (as FS LOS's typed times)
         local var = string.format("%sL%d_in%d", VARP, L, sq)
-        local cmd = {string.format("SetGlobalVariable %s (%s)", E.q(var), E.q(name))}
+        local function rowVar(r) return string.format("%sL%d_in%d", VARP, L, seqNo(r, j)) end
+        -- the commands that set row r from $v (with Axis: both axes, the other one off, and the row's
+        -- typed number and replay cue kept, so Axis can set it again)
+        local function setRow(cmd, r, v)
+          local m = o.mx0 + r - 1
+          for _, a in ipairs(axed(name) and {"X", "Y"} or {"X"}) do
+            if name == "Phase" then cmd[#cmd + 1] = string.format('Set MAtricks %d Property "PhaseFrom%s" "0"', m, a) end
+            cmd[#cmd + 1] = string.format('Set MAtricks %d Property "%s" $%s', m, (enter:gsub("X", a)), v)
+          end
+          if axed(name) then
+            cmd[#cmd + 1] = "$" .. clrVar(r, name)
+            if v ~= rowVar(r) then cmd[#cmd + 1] = string.format("SetGlobalVariable %s $%s", E.q(rowVar(r)), v) end
+            cmd[#cmd + 1] = setVarCmd(E, cueVar(r, name), tostring(typedK))
+          end
+          if name == "Wings" then cmd[#cmd + 1] = "$" .. symVar(r) end
+        end
         local rows = {row}
         if all then rows = {} for r = 1, n do rows[r] = r end end
+        local cmd = {string.format("SetGlobalVariable %s (%s)", E.q(var), E.q(name))}
         for _, r in ipairs(rows) do
-          local m = o.mx0 + r - 1
-          if name == "Phase" then cmd[#cmd + 1] = string.format('Set MAtricks %d Property "PhaseFromX" "0"', m) end
-          cmd[#cmd + 1] = string.format('Set MAtricks %d Property "%s" $%s', m, enter, var)
-          if name == "Wings" then cmd[#cmd + 1] = "$" .. symVar(r) end
+          setRow(cmd, r, var)
           local ri = idxOf[r .. ":" .. j]
           if all and ri then cmd[#cmd + 1] = string.format('Set Layout %d.%d Property "CustomTextText" $%s', L, ri, var) end
         end
         if idx then cmd[#cmd + 1] = string.format('Set Layout %d.%d Property "CustomTextText" $%s', L, idx, var) end
         cueCmd(E, sq, #steps, table.concat(cmd, "; "))
+        if typedK then
+          -- Last typed: the same without the popup (ALL: every row's Last typed)
+          local t = {}
+          if all then
+            for r = 1, n do t[#t + 1] = string.format("Goto Sequence %d Cue %d", seqNo(r, j), typedK) end
+          else
+            setRow(t, row, var)
+            if idx then t[#t + 1] = string.format('Set Layout %d.%d Property "CustomTextText" $%s', L, idx, var) end
+          end
+          cueCmd(E, sq, typedK, table.concat(t, "; "))
+        end
       end
     end
   end
@@ -10561,7 +10647,7 @@ end
 
 local LEVELS = {"0%", "50%", "100%"}   -- FS Presets' Dimmer pool labels
 local AP_N = 6                         -- appearances: level off / on, FX off / on, MAtricks idle / lit
-local MXL = mxList("Wings", "Groups", "Blocks", "Phase", "Fade", "Delay", "Speed")
+local MXL = mxList("Wings", "Groups", "Blocks", "Phase", "Fade", "Delay", "Speed", "Axis")
 
 -- the buttons: FS Presets' plan gives the preset numbers (made here when missing)
 local function dimmerPresets(E)

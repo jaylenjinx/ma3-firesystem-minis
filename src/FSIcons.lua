@@ -54,6 +54,7 @@ local NUMBERS = {["0%"] = "0", ["50%"] = "50", ["100%"] = "100"}
 local TOPS = {
   {"^Wings", "wings"}, {"^Blocks", "block"}, {"^Groups", "group"}, {"^Phase", "phase"},
   {"^Delay", "delay"}, {"^Fade", "fade"}, {"^Speed", "speed"}, {"^Sym", "sym"}, {"^Part", "part"},
+  {"^Axis", "axis"},
   {"^Hold", "hold"}, {"^Out", "fadeout"}, {"^Edit Step", "edit"},
   {"^STEP 1", "step1"}, {"^STEP 2", "step2"}, {"^STEP 3", "step3"}, {"^STEP 4", "step4"}, {"^STEP 5", "step5"},
 }

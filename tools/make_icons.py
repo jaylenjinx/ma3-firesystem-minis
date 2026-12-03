@@ -228,6 +228,18 @@ def sym():
     return done(im)
 
 
+def axis():
+    """Axis: an X arrow to the right and a Y arrow up, from one corner (the selection grid's axes)"""
+    im, d, s = canvas()
+    w = int(s * 0.06)
+    ox, oy = s * 0.26, s * 0.74
+    d.line((ox, oy, s * 0.7, oy), fill=W, width=w)
+    d.polygon([(s * 0.8, oy), (s * 0.66, oy - s * 0.09), (s * 0.66, oy + s * 0.09)], fill=W)
+    d.line((ox, oy, ox, s * 0.3), fill=W, width=w)
+    d.polygon([(ox, s * 0.2), (ox - s * 0.09, s * 0.34), (ox + s * 0.09, s * 0.34)], fill=W)
+    return done(im)
+
+
 def hold():
     """Hold: a pause sign"""
     im, d, s = canvas()
@@ -335,6 +347,7 @@ def icons(P):
         L.append(("t_" + name, None, topify(cut(P["fs_c_%s.png" % src]))))
     L += [("t_sym", None, topify(sym())), ("t_hold", None, topify(hold())),
           ("t_edit", None, topify(P["fs_pen.png"])), ("t_stepcount", None, topify(stepcount()))]
+    L.append(("t_axis", None, topify(axis())))
     for n in range(1, 6):
         L.append(("t_step%d" % n, None, topify(step_ring(n))))
     return L
