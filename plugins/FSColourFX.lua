@@ -10219,8 +10219,24 @@ local function storeRec(E, r)
   E.C("ClearAll")
 end
 
+-- the groups with the Position Picker's master groups ("Position groups": FSPP_posgroups "1=11"),
+-- each right after its group: the position presets are made one group after another, so a master
+-- group gets its own fans (Mini Bs / R2Xs keep pan / tilt on their master instance)
+local function withPosGroups(E, groups)
+  local m = {}
+  for g, x in tostring(GetVar(GlobalVars(), "FSPP_posgroups") or ""):gmatch("(%d+)%s*=%s*(%d+)") do m[tonumber(g)] = tonumber(x) end
+  local t, seen = {}, {}
+  for _, g in ipairs(groups) do
+    for _, x in ipairs({g, m[g]}) do
+      if not seen[x] and (x == g or E.obj("Group " .. x)) then seen[x] = true t[#t + 1] = x end
+    end
+  end
+  return t
+end
+
 local function buildPresets(E, groups, want, force, coloursOnly)
   E.failures = {}
+  if want.pos or want.pfx then groups = withPosGroups(E, groups) end
   E.CFG.GROUPS = groups
   local foreign, made, kept, recs = {}, 0, 0, {}
   local ok, err = pcall(function()
@@ -10520,7 +10536,10 @@ local function mxButtons(E, o)
   local function symVar(row) return string.format("%sL%d_g%d_sym", VARP, L, row) end
   -- (no quotes: it is kept inside a SetGlobalVariable)
   local function symCmd(row, on) return string.format("Set MAtricks %d Property PhaserTransform %s", o.mx0 + row - 1, on and "Mirror" or "None") end
-  for row = 1, n do SetVar(GlobalVars(), symVar(row), symCmd(row, false)) end
+  -- (only with a Sym button: a second set of buttons on other MAtricks mustn't take the variable)
+  local SYM
+  for _, f in ipairs(list) do if MX[f][1] == "Sym" then SYM = true end end
+  if SYM then for row = 1, n do SetVar(GlobalVars(), symVar(row), symCmd(row, false)) end end
   local idxOf = {}  -- "row:j" -> layout element (the ALL row's Enter cue sets every row's text)
   for row = 1, n + 1 do
     local all = row > n
