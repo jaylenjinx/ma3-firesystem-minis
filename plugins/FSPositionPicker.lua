@@ -17,7 +17,7 @@
   position. Each FX button has 4 cues: cue 1 is the press and jumps to the row's size (Small 2,
   Mid 3, Big 4) through a global variable; Small / Mid / Big at the end of the row are 4-line macros
   that set it and replay the row's running FX. ALL buttons are macros that start the same button
-  on every row. Each group row has its own MAtricks pool object that all its recipe lines point at;
+  on every row. Each group row has its own MAtricks pool object that its FX recipe lines point at (the pans and tilts have a second one, set by their own Delay button);
   the MAtricks buttons (Wings, Sym, Groups, Blocks, Phase, Fade, Delay) are cycling sequences whose
   cues set that object. The ALL row's MAtricks buttons step every row's button to the same value.
   The show doesn't need the plugin afterwards.
@@ -10223,8 +10223,24 @@ local function storeRec(E, r)
   E.C("ClearAll")
 end
 
+-- the groups with the Position Picker's master groups ("Position groups": FSPP_posgroups "1=11"),
+-- each right after its group: the position presets are made one group after another, so a master
+-- group gets its own fans (Mini Bs / R2Xs keep pan / tilt on their master instance)
+local function withPosGroups(E, groups)
+  local m = {}
+  for g, x in tostring(GetVar(GlobalVars(), "FSPP_posgroups") or ""):gmatch("(%d+)%s*=%s*(%d+)") do m[tonumber(g)] = tonumber(x) end
+  local t, seen = {}, {}
+  for _, g in ipairs(groups) do
+    for _, x in ipairs({g, m[g]}) do
+      if not seen[x] and (x == g or E.obj("Group " .. x)) then seen[x] = true t[#t + 1] = x end
+    end
+  end
+  return t
+end
+
 local function buildPresets(E, groups, want, force, coloursOnly)
   E.failures = {}
+  if want.pos or want.pfx then groups = withPosGroups(E, groups) end
   E.CFG.GROUPS = groups
   local foreign, made, kept, recs = {}, 0, 0, {}
   local ok, err = pcall(function()
@@ -10524,7 +10540,10 @@ local function mxButtons(E, o)
   local function symVar(row) return string.format("%sL%d_g%d_sym", VARP, L, row) end
   -- (no quotes: it is kept inside a SetGlobalVariable)
   local function symCmd(row, on) return string.format("Set MAtricks %d Property PhaserTransform %s", o.mx0 + row - 1, on and "Mirror" or "None") end
-  for row = 1, n do SetVar(GlobalVars(), symVar(row), symCmd(row, false)) end
+  -- (only with a Sym button: a second set of buttons on other MAtricks mustn't take the variable)
+  local SYM
+  for _, f in ipairs(list) do if MX[f][1] == "Sym" then SYM = true end end
+  if SYM then for row = 1, n do SetVar(GlobalVars(), symVar(row), symCmd(row, false)) end end
   local idxOf = {}  -- "row:j" -> layout element (the ALL row's Enter cue sets every row's text)
   for row = 1, n + 1 do
     local all = row > n
@@ -10702,7 +10721,7 @@ local function posGroupsText(t)
   return table.concat(l, " ")
 end
 
-local NMX = #MX + 1  -- MAtricks buttons per row (all of them on the FX rows + the positions' own Fade)
+local NMX = #MX + 2  -- MAtricks buttons per row (all of them on the FX rows + the positions' own Fade and Delay)
 
 local function ask(E, nBtn)
   local groups = defaultGroups(E, VARP .. "groups")
@@ -10716,7 +10735,7 @@ local function ask(E, nBtn)
     message = "Groups for the picker rows (up to 20), e.g. 1 Thru 8 or 1,2,5. An ALL row goes on top.\n" ..
               "The numbers below are where the layout, its button sequences, macros and appearances go\n" ..
               string.format("(%d sequences per group row + %d for ALL, %d macros + 3 per group row, %d appearances,\n" ..
-                            "one MAtricks per group row). Speed master: the one the position FX follow (0 = none).\n" ..
+                            "two MAtricks per group row: FX, positions). Speed master: the one the position FX follow (0 = none).\n" ..
                             "Position groups: a group whose positions come from another group, e.g. 1=11 2=12\n" ..
                             "(the master instances of Mini Bs / R2Xs); empty = every row uses its own group.", nBtn + NMX, NMX, nBtn + 4, AP_N),
     commands = {{value = 1, name = "Build"}, {value = 0, name = "Cancel"}},
@@ -10726,7 +10745,7 @@ local function ask(E, nBtn)
       {name = "First sequence", value = def("seq", "Sequence", rows * (nBtn + NMX) + NMX, 101), whiteFilter = "0123456789"},
       {name = "First macro", value = def("macro", "Macro", nBtn + 4 * (rows + 1), 101), whiteFilter = "0123456789"},
       {name = "First appearance", value = def("ap", "Appearance", AP_N, 101), whiteFilter = "0123456789"},
-      {name = "First MAtricks", value = def("mtx", "MAtricks", rows, 1), whiteFilter = "0123456789"},
+      {name = "First MAtricks", value = def("mtx", "MAtricks", 2 * rows, 1), whiteFilter = "0123456789"},
       {name = "Speed master", value = tostring(tonumber(gvar("speed") or "") or 2), whiteFilter = "0123456789"},
       {name = "Position groups", value = tostring(gvar("posgroups") or ""), whiteFilter = "0123456789 =,"},
     },
@@ -10781,7 +10800,7 @@ local function buildPicker(E, groups, L, seq0, M0, ap0, mx0, speed, posg)
   for k = M0, M0 + nM - 1 do if not mine(E, "Macro", k) then clash[#clash + 1] = "Macro " .. k end end
   ap0 = apClear(ap0, AP_N)  -- (out of FS Icons' disc slots)
   for k = ap0, ap0 + AP_N - 1 do if not mine(E, "Appearance", k) then clash[#clash + 1] = "Appearance " .. k end end
-  for k = mx0, mx0 + #groups - 1 do if not mine(E, "MAtricks", k) then clash[#clash + 1] = "MAtricks " .. k end end
+  for k = mx0, mx0 + 2 * #groups - 1 do if not mine(E, "MAtricks", k) then clash[#clash + 1] = "MAtricks " .. k end end
   if #clash > 0 then
     return nil, "These are already used by something else:\n  " .. table.concat(clash, "\n  ", 1, math.min(#clash, 10)) ..
       (#clash > 10 and "\n  ..." or "") .. "\n\nPick other numbers and run it again."
@@ -10814,6 +10833,10 @@ local function buildPicker(E, groups, L, seq0, M0, ap0, mx0, speed, posg)
   end
   local function join(a, b) return (a and b and b ~= "") and (a .. "; " .. b) or a or b end
   for gi = 1, #groups do makeMatricks(E, mx0 + gi - 1, P .. names[gi]) end
+  -- the pans / tilts have a MAtricks of their own (Lyn 2026-12-03), after the FX ones: only its
+  -- Delay is set (the Delay button at the end of the pan / tilt rows)
+  local pmx0 = mx0 + #groups
+  for gi = 1, #groups do makeMatricks(E, pmx0 + gi - 1, P .. names[gi] .. " Pos") end
   for gi, g in ipairs(groups) do
     local rowSeq0 = seq
     local mtx = mx0 + gi - 1
@@ -10824,8 +10847,9 @@ local function buildPicker(E, groups, L, seq0, M0, ap0, mx0, speed, posg)
       if b.kind == "pos" then
         -- cue 1 = the look (it fades with the row's Fade); cue 2 follows once it has faded in and
         -- switches the rest of the family off then (Lyn: switching them off at once made it fade from 0)
+        -- Their own MAtricks (Lyn 2026-12-03): with the FX one, the wings / groups / blocks bent the fans.
         buttonSeq(E, seq, label, posGroup(g), AP.posOff, {{b.item.at, AP.posOn, ""},
-                                                {b.item.at, AP.posOn, offOthers(rowSeq0, seq, b.fam) or "", follow = true}}, mtx)
+                                                {b.item.at, AP.posOn, offOthers(rowSeq0, seq, b.fam) or "", follow = true}}, pmx0 + gi - 1)
       else
         local keep = join(offOthers(rowSeq0, seq, b.fam), setVarCmd(E, actVar(gi), "Goto Sequence " .. seq .. " Cue 1"))
         buttonSeq(E, seq, label .. " FX", posGroup(g), AP.fxOff, {
@@ -10912,23 +10936,24 @@ local function buildPicker(E, groups, L, seq0, M0, ap0, mx0, speed, posg)
                       row = function(r) return FXB + r end, P = P, AP = AP,
                       list = mxList("Wings", "Sym", "Groups", "Blocks", "Phase", "Fade", "Delay", "Speed", "Axis"),
                       rate = function(r) local l = {} for _, sq in ipairs(fxSeqs[r] or {}) do l[#l + 1] = {sq, 4} end return l end})
-  -- and Fade at the end of the pan / tilt rows (Lyn: a fade for the position changes, separate
-  -- from the FX one): the cue fade of the row's pan / tilt buttons
+  -- and Fade and Delay at the end of the pan / tilt rows (Lyn: a fade for the position changes,
+  -- separate from the FX one): Fade is the cue fade of the row's pan / tilt buttons, Delay is on
+  -- the positions' own MAtricks
   local posSeqs = {}
   for gi = 1, #groups do
     local t = {}
     for bi, b in ipairs(cols) do if b.kind == "pos" then t[#t + 1] = bySeq[bi][gi] end end
     posSeqs[gi] = E.rangeList(t)
   end
-  seq = mxButtons(E, {L = L, n = #groups, names = names, mx0 = mx0, seq0 = seq, col = fadeCol,
-                      row = function(r) return r end, P = P, AP = AP, list = mxList("Fade"),
+  seq = mxButtons(E, {L = L, n = #groups, names = names, mx0 = pmx0, seq0 = seq, col = fadeCol,
+                      row = function(r) return r end, P = P .. "Pos ", AP = AP, list = mxList("Fade", "Delay"),
                       cueFade = function(row) return {posSeqs[row]} end})
   E.C("ClearAll")
   svar("mtx", mx0) svar("speed", speed) svar("posgroups", posGroupsText(posg))
   svar("groups", E.rangeList({table.unpack(groups)})) svar("layout", L) svar("seq", seq0) svar("macro", M0) svar("ap", ap0)
   local lines = {string.format("Layout %d: ALL + %d group rows x (%d pans, %d tilts, %d FX) + Small / Mid / Big " ..
     "+ MAtricks (Sequences %d-%d, Macros %d-%d, Appearances %d-%d, MAtricks %d-%d).", L, #groups, #pans, #tilts, #fx,
-    seq0, seq - 1, M0, allOffM, ap0, ap0 + AP_N - 1, mx0, mx0 + #groups - 1)}
+    seq0, seq - 1, M0, allOffM, ap0, ap0 + AP_N - 1, mx0, mx0 + 2 * #groups - 1)}
   if madeP > 0 then lines[#lines + 1] = string.format("%d missing position presets were made.", madeP) end
   if next(posg) then
     lines[#lines + 1] = "Positions from other groups: " .. posGroupsText(posg) ..

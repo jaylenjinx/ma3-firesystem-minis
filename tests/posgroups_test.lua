@@ -3,9 +3,10 @@
 -- position FX, while the row's group button stays the row's own group.
 local ma = require("ma_stub")
 
-local function build(posGroups)
+local function build(posGroups, groups)
   local stub, main = ma.load("FSPositionPicker")
   stub.objects["Group 3"] = "Front Masters"
+  if groups then stub.vars["FSPP_groups"] = groups end
   stub.answer = function(t)
     local r = {result = 1, inputs = {}, states = {}}
     for _, i in ipairs(t and t.inputs or {}) do r.inputs[i.name] = i.value end
@@ -70,4 +71,65 @@ test("a position group that doesn't exist is left out", function()
   local stub = build("1=9")
   local pan = firstPan(stub, "Front")
   t.ok(has(stub, string.format("Assign Group 1 At Sequence %d Cue 1 Part 0.1", pan)), "Front pan left without its group")
+end)
+
+-- Lyn 2026-12-03: the pan fans were wrong. FS Presets (first in Re-run all, Remake existing on)
+-- made the position presets again for the row groups only, so the masters lost their fans.
+-- Every preset build takes the Position Picker's master groups along, each after its group.
+test("FS Presets stores the position presets with the Position Picker's master groups too", function()
+  local stub, main = ma.load("FSPresets")
+  stub.objects["Group 3"] = "Front Masters"
+  stub.vars["FSPP_posgroups"] = "1=3"
+  stub.vars["FSP_groups"] = "1 Thru 2"
+  main(nil, "")
+  local fan
+  for k, c in ipairs(stub.cmds) do
+    if c:find("^Label Preset 2%.%d+ \"FS Fan Out\"$") then fan = k break end
+  end
+  t.ok(fan, "no Fan Out preset")
+  local seen = {}
+  for k = fan, 1, -1 do
+    if stub.cmds[k]:find("^Store Preset") and k < fan - 1 then break end
+    local g = stub.cmds[k]:match("^Group (%d+)$")
+    if g then seen[#seen + 1] = g end
+  end
+  -- (walked backwards: group 3, the master, is fanned after group 1)
+  t.ok(table.concat(seen, ","):find("^2,3,1") ~= nil, "Fan Out doesn't fan Group 3 after Group 1: " .. table.concat(seen, ","))
+end)
+
+-- Lyn 2026-12-03: the row's MAtricks (wings, groups, blocks...) are for the position FX; on the
+-- pans / tilts they turned the fans into something else. The pans / tilts get a MAtricks of their
+-- own (after the FX ones), set only by the Delay button at the end of the pan / tilt rows.
+local function mtxOf(stub, seq, cue)
+  for _, c in ipairs(stub.cmds) do
+    local m = c:match(string.format("^Assign MAtricks (%%d+) At Sequence %d Cue %d Part 0%%.1$", seq, cue))
+    if m then return tonumber(m) end
+  end
+end
+test("the pan / tilt buttons use their own MAtricks, not the position FX one", function()
+  local stub = build(nil, "1 Thru 2")
+  local mx0 = tonumber(stub.vars["FSPP_mtx"])
+  local pan, fx, back = firstPan(stub, "Front"), firstFx(stub, "Front"), firstPan(stub, "Back")
+  t.ok(pan and fx and back, "no Front pan / FX button")
+  t.eq(mtxOf(stub, fx, 1), mx0)
+  local n = 2  -- (2 rows: the FX MAtricks are mx0, mx0 + 1, the positions' come after them)
+  t.eq(mtxOf(stub, pan, 1), mx0 + n)
+  t.eq(mtxOf(stub, pan, 2), mx0 + n)
+  t.eq(mtxOf(stub, back, 1), mx0 + n + 1)
+  t.ok(has(stub, string.format('Label MAtricks %d "FS PP Front Pos"', mx0 + n)), "position MAtricks not made")
+end)
+
+test("the pan / tilt rows have a Delay button that sets the positions' MAtricks", function()
+  local stub = build(nil, "1 Thru 2")
+  local mx0 = tonumber(stub.vars["FSPP_mtx"])
+  local d = seqNamed(stub, "FS PP Pos Front Delay")
+  t.ok(d, "no position Delay button")
+  local found
+  for _, c in ipairs(stub.cmds) do
+    if c:find(string.format('Set Sequence %d Cue 2 Part 0 Property "Command"', d), 1, true)
+      and c:find(string.format("Set MAtricks %d Property", mx0 + 2), 1, true) then found = true end
+  end
+  t.ok(found, "Delay doesn't set MAtricks " .. (mx0 + 2))
+  -- and the FX rows' Wings still mirror the FX MAtricks, not the positions'
+  t.eq(stub.vars["FSPP_L" .. stub.vars["FSPP_layout"] .. "_g1_sym"], string.format("Set MAtricks %d Property PhaserTransform None", mx0))
 end)

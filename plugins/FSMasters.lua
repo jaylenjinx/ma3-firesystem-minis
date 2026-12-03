@@ -10221,7 +10221,10 @@ local function mxButtons(E, o)
   local function symVar(row) return string.format("%sL%d_g%d_sym", VARP, L, row) end
   -- (no quotes: it is kept inside a SetGlobalVariable)
   local function symCmd(row, on) return string.format("Set MAtricks %d Property PhaserTransform %s", o.mx0 + row - 1, on and "Mirror" or "None") end
-  for row = 1, n do SetVar(GlobalVars(), symVar(row), symCmd(row, false)) end
+  -- (only with a Sym button: a second set of buttons on other MAtricks mustn't take the variable)
+  local SYM
+  for _, f in ipairs(list) do if MX[f][1] == "Sym" then SYM = true end end
+  if SYM then for row = 1, n do SetVar(GlobalVars(), symVar(row), symCmd(row, false)) end end
   local idxOf = {}  -- "row:j" -> layout element (the ALL row's Enter cue sets every row's text)
   for row = 1, n + 1 do
     local all = row > n
