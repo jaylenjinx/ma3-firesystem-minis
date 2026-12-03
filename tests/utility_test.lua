@@ -69,6 +69,35 @@ test("a tool run with \"rebuild\" answers its own dialogs: no popups, and it bui
   t.ok(asked > 0, "MessageBox stayed replaced")
 end)
 
+-- Lyn 2026-12-02: after Re-run all, the tools' dialogs stayed skipped. The plugins share MA's
+-- globals and Re-run all's Plugin commands run side by side (MA runs each plugin as its own task,
+-- and a command can hand over to another one): a second tool's rebuild starts while the first is
+-- still going, saves the first one's auto-answer as "the real MessageBox", and puts that back once
+-- the first has finished. A rebuild must not touch the global MessageBox at all.
+test("rebuilds running side by side leave MessageBox as it was", function()
+  local stub, los = ma.load("FSLOS")
+  local bumps = ma.loadInto(stub, "FSBumps")
+  local real = stub.G.MessageBox
+  local cmd = stub.G.Cmd
+  stub.G.Cmd = function(c)
+    if coroutine.isyieldable() then coroutine.yield() end
+    return cmd(c)
+  end
+  local a = coroutine.create(function() los(nil, "rebuild") end)
+  local b = coroutine.create(function() bumps(nil, "rebuild") end)
+  assert(coroutine.resume(a))   -- LOS starts and waits on its first command
+  assert(coroutine.resume(b))   -- Bumps starts meanwhile
+  while coroutine.status(a) ~= "dead" do assert(coroutine.resume(a)) end   -- LOS finishes first
+  while coroutine.status(b) ~= "dead" do assert(coroutine.resume(b)) end
+  stub.G.Cmd = cmd
+  t.ok(rawequal(stub.G.MessageBox, real), "the global MessageBox was left changed")
+  local asked = 0
+  stub.answer = function() asked = asked + 1 return {result = 0} end
+  los(nil, "")
+  bumps(nil, "")
+  t.eq(asked, 2, "a normal run after the rebuilds didn't ask")
+end)
+
 test("FS Utility: Delete all removes the tools' own objects and settings, and leaves the rest", function()
   local stub, los = ma.load("FSLOS")
   los(nil, "")

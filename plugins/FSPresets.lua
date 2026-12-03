@@ -35,6 +35,14 @@ local MODULES = {"Config", "Core", "Art", "Looks", "State", "Fire", "Bumps", "La
                  "Setup", "Views", "Home", "Timecode", "TCEditor", "Commands"}
 
 local G = _ENV
+-- a rebuild's answers to this plugin's dialogs. Kept here, never in the global MessageBox: the
+-- plugins share MA's globals and Re-run all's rebuilds run side by side, so one tool could save
+-- another's auto-answer as the real MessageBox and put it back for good (Lyn 2026-12-02)
+local AUTO
+local function MessageBox(t)
+  if AUTO then return AUTO(t) end
+  return G.MessageBox(t)
+end
 -- position FX FireSystem doesn't have (Lyn 2026-12-01): FS Presets makes them from its Circle,
 -- FS Position Picker gives them buttons after Circle, FS Icons gives them their own disc
 local EXTRA_FX = {"Figure 8"}
@@ -9864,6 +9872,7 @@ end
 -- one table for this plugin's copy of the modules (state doesn't mix with FireSystem's own)
 local function build()
   local E = setmetatable({}, {__index = G})
+  E.MessageBox = MessageBox  -- (FireSystem's own dialogs: answered too in a rebuild)
   for _, name in ipairs(MODULES) do
     if type(MODS[name]) ~= "function" then error(TITLE .. ": module " .. name .. " is missing (rebuild with tools/make_tools.py)", 0) end
     MODS[name](E)
@@ -9942,11 +9951,10 @@ local function rerunnable(main)
     if word ~= "rebuild" then return main(displayHandle, argument) end
     base, ap = tonumber(base), tonumber(ap)
     Printf(TITLE .. ": rebuilding with the last run's settings" .. (base and (", from " .. base) or ""))
-    local had = rawget(G, "MessageBox")
-    local function put(v) if not pcall(rawset, G, "MessageBox", v) then G.MessageBox = v end end
-    put(autoAnswer(base, ap))
+    local had = AUTO
+    AUTO = autoAnswer(base, ap)
     local ok, err = pcall(main, displayHandle, argument)
-    put(had)
+    AUTO = had
     if not ok then error(err, 0) end
   end
 end
